@@ -1,0 +1,13 @@
+<%view Header %>
+
+<section class="section-header">
+  <div>
+    <h1>Drogon Controller</h1>
+    <p class="subtitle">Is Made By Warrox</p>
+
+    <a href="/dashboard" class="nav-link">Go To Your Dashboard</a>
+  </div>
+  
+
+
+<%view Footer %>

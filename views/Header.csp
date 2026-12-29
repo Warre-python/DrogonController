@@ -1,0 +1,41 @@
+<%inc
+#include "db/Database.h"
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% db::htmlEscape(@@.get<std::string>("title")) %} - Drogon Controller</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <a href="/" class="brand-link">DrogonController</a>
+      </div>
+      <nav class="nav-links">
+        <a href="/dashboard" class="nav-link">Dashboard</a>
+        <%c++ if (@@.get<bool>("loggedIn")) { %>
+          <a href="/auth/account" class="user-pill">{% db::htmlEscape(@@.get<std::string>("username")) %}</a>
+          <form action="/auth/logout" method="post" class="inline-form">
+            <input type="hidden" name="_csrf" value="{% db::htmlEscape(@@.get<std::string>("csrfToken")) %}" />
+            <button type="submit" class="btn btn-ghost btn-sm">Logout</button>
+          </form>
+        <%c++ } else { %>
+          <a href="/auth/login" class="nav-link">Sign In</a>
+          <a href="/auth/register" class="btn btn-primary btn-sm">Register</a>
+        <%c++ } %>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <%c++ const auto err = @@.get<std::string>("error"); if (!err.empty()) { %>
+      <div class="alert alert-error">{% db::htmlEscape(err) %}</div>
+    <%c++ } %>
+    <%c++ const auto ok = @@.get<std::string>("success"); if (!ok.empty()) { %>
+      <div class="alert alert-success">{% db::htmlEscape(ok) %}</div>
+    <%c++ } %>

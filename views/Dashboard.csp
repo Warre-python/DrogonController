@@ -1,0 +1,14 @@
+<%view Header %>
+
+<section class="section-header">
+  <div>
+    <h1>Dashboard</h1>
+  </div>
+  <%c++ if (!@@.get<bool>("loggedIn")) { %>
+      <p>First Login or Create an Account!</p>
+      <a href="/auth/login" class="nav-link">Sign In</a>
+      <a href="/auth/register" class="btn btn-primary btn-sm">Register</a>
+  <%c++ } %>
+
+
+<%view Footer %>

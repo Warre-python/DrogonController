@@ -1,0 +1,19 @@
+<%inc
+#include "db/Database.h"
+%>
+<%view Header %>
+
+<section class="card auth-card">
+  <h1>Sign In</h1>
+  <form method="post" action="/auth/login" class="form-grid">
+    <input type="hidden" name="_csrf" value="{% db::htmlEscape(@@.get<std::string>("csrfToken")) %}" />
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" required autocomplete="username" />
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password" />
+    <button type="submit" class="btn btn-primary">Sign In</button>
+  </form>
+  <p>No account yet? <a href="/auth/register" class="nav-link">Register</a></p>
+</section>
+
+<%view Footer %>
