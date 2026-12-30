@@ -61,7 +61,7 @@ endforeach()
 unset(_dir_sources)
 unset(_source_dir)
 
-add_executable (DrogonController ${PROJECT_SOURCES})
+add_executable (DrogonController ${PROJECT_SOURCES} "minecraft/Downloader.cc")
 
 target_include_directories(DrogonController PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(DrogonController PRIVATE Drogon::Drogon)
