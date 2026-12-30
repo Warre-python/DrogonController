@@ -62,6 +62,7 @@ COPY --from=builder /usr/local/include/ /usr/local/include/
 COPY --from=builder /build/DrogonController /app/DrogonController
 COPY --from=builder /build/config.json /app/config.json
 COPY --from=builder /build/static/ /app/static/
+RUN mkdir -p /data && sed -i 's|"filename": "shop.db"|"filename": "/data/shop.db"|' /app/config.json
 RUN ldconfig
 
 VOLUME ["/data"]
