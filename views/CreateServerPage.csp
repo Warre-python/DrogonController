@@ -1,0 +1,39 @@
+<%inc
+#include "db/Database.h"
+%>
+
+<%view Header %>
+
+<section class="section-header">
+  <div>
+    <h1>Create A server</h1>
+
+    <form method="post" action="/dashboard/create_server class="form-grid">
+        <label for="softwareList">Select a software</label>
+        <select name="softwareList" id="softwareList">
+          <%c++ auto softwareList = @@.get<std::vector<std::string>>("softwareList");
+                 for (const auto& software : softwareList) { %>
+            <option value="software">{%software%}</option>
+          <%c++ } %>
+        </select>
+
+        <label for="versions">Select a Version</label>
+        <select name="versions" id="versions">
+          <%c++ auto versions = @@.get<std::vector<std::string>>("versions");
+                 for (const auto& version : versions) { %>
+            <option value="version">{%version%}</option>
+          <%c++ } %>
+        </select>
+
+        <button type="submit" class="btn btn-primary">Create Server</button>
+    </form>
+
+  </div>
+  <%c++ if (!@@.get<bool>("loggedIn")) { %>
+      <p>First Login or Create an Account!</p>
+      <a href="/auth/login" class="nav-link">Sign In</a>
+      <a href="/auth/register" class="btn btn-primary btn-sm">Register</a>
+  <%c++ } %>
+
+
+<%view Footer %>

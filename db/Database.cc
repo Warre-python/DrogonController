@@ -23,6 +23,20 @@ void initSchema()
         "  created_at DATETIME DEFAULT CURRENT_TIMESTAMP"
         ");");
 
+
+    db->execSqlSync(
+        "CREATE TABLE IF NOT EXISTS servers ("
+        "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "  uuid TEXT NOT NULL UNIQUE,"
+        "  name TEXT NOT NULL,"
+        "  software TEXT NOT NULL,"
+        "  version TEXT NOT NULL,"
+        "  port INTEGER NOT NULL DEFAULT 25565,"
+        "  max_ram TEXT NOT NULL DEFAULT '2G',"
+        "  eula_accepted INTEGER NOT NULL DEFAULT 0,"
+        "  status TEXT NOT NULL DEFAULT 'creating',"
+        "  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        ");");
    
 
 }
@@ -49,18 +63,6 @@ void populateLayoutData(drogon::HttpViewData &data,
         data.insert("username", username);
         data.insert("role", role);
         data.insert("isAdmin", role == "admin");
-
-        try
-        {
-            auto rows = client()->execSqlSync(
-                "SELECT COALESCE(SUM(quantity), 0) AS cnt FROM cart_items WHERE user_id = ?;",
-                userId);
-            data.insert("cartCount", rows[0]["cnt"].as<int>());
-        }
-        catch (...)
-        {
-            data.insert("cartCount", 0);
-        }
     }
     else
     {

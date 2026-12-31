@@ -9,7 +9,10 @@
     <br />
       <a href="/auth/login" class="nav-link">Sign In</a>
       <a href="/auth/register" class="nav-link">Register</a>
-  <%c++ } %>
+    
+  <%c++ } else {%>
+      <a href="/dashboard/create_server" class="nav-link">Create a server</a>
+  <%c++ }%>
 
 
 <%view Footer %>
