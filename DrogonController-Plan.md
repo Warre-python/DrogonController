@@ -113,7 +113,8 @@ Build a unified `IServerProvider` interface in C++ using `drogon::HttpClient` to
    * Run `/opt/java/jdk-21/bin/java -jar BuildTools.jar --rev {version}` inside `/data/cache/jars/spigot-build/` and copy `spigot-{version}.jar` to the target server directory.
 
 ### Automatic Java Version Selection
-* **MC 1.20.5+:** `/opt/java/jdk-21/bin/java`
+* **MC 26.1+:** `/opt/java/jdk-25/bin/java`
+* **MC 1.20.5 - 1.21.11:** `/opt/java/jdk-21/bin/java`
 * **MC 1.18 – 1.20.4:** `/opt/java/jdk-17/bin/java`
 * **MC 1.17:** `/opt/java/jdk-16/bin/java`
 * **MC $\le$ 1.16.5:** `/opt/java/jdk-8/bin/java`

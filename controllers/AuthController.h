@@ -18,12 +18,7 @@ class AuthController : public drogon::HttpController<AuthController>
     ADD_METHOD_TO(AuthController::accountPage, "auth/account", drogon::Get, "AuthFilter");
     ADD_METHOD_TO(AuthController::changePasswordForm, "auth/account/password", drogon::Post, "AuthFilter");
 
-    // JSON API routes
-    ADD_METHOD_TO(AuthController::registerUser, "/api/auth/register", drogon::Post);
-    ADD_METHOD_TO(AuthController::login, "/api/auth/login", drogon::Post);
-    ADD_METHOD_TO(AuthController::logout, "/api/auth/logout", drogon::Post);
-    ADD_METHOD_TO(AuthController::me, "/api/auth/me", drogon::Get);
-    ADD_METHOD_TO(AuthController::changePassword, "/api/auth/password", drogon::Post, "AuthFilter");
+    
     METHOD_LIST_END
 
     void loginPage(const drogon::HttpRequestPtr &req,
@@ -41,14 +36,5 @@ class AuthController : public drogon::HttpController<AuthController>
     void changePasswordForm(const drogon::HttpRequestPtr &req,
                             std::function<void(const drogon::HttpResponsePtr &)> &&callback);
 
-    void registerUser(const drogon::HttpRequestPtr &req,
-                      std::function<void(const drogon::HttpResponsePtr &)> &&callback);
-    void login(const drogon::HttpRequestPtr &req,
-               std::function<void(const drogon::HttpResponsePtr &)> &&callback);
-    void logout(const drogon::HttpRequestPtr &req,
-                std::function<void(const drogon::HttpResponsePtr &)> &&callback);
-    void me(const drogon::HttpRequestPtr &req,
-            std::function<void(const drogon::HttpResponsePtr &)> &&callback);
-    void changePassword(const drogon::HttpRequestPtr &req,
-                        std::function<void(const drogon::HttpResponsePtr &)> &&callback);
+
 };
