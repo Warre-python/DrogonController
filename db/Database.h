@@ -58,6 +58,12 @@ void updateServerStatus(const std::string &uuid,
  */
 std::vector<ServerRecord> listServers();
 
+std::vector<ServerRecord> getServersByUserId(int userId);
+
+std::optional<ServerRecord> getServerByUuid(const std::string& uuid);
+
+void deleteServerByUuid(const std::string& uuid);
+
 /**
  * @brief Returns the default Drogon SQLite database client.
  */

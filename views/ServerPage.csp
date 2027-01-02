@@ -4,12 +4,60 @@
 
 <%view Header %>
 
+<%c++
+    auto server = @@.get<db::ServerRecord>("server");
+    const std::string escapedUuid = db::htmlEscape(server.uuid);
+    const std::string baseUrl = "/dashboard/server/" + escapedUuid;
+%>
+
 <section class="section-header">
   <div>
-    <h1>Server: {% db::htmlEscape(@@.get<std::string>("serverName")) %}</h1>
-
+    <div class="server-title-row">
+      <h1>{% db::htmlEscape(server.name) %}</h1>
+      <span class="status-badge status-{% db::htmlEscape(server.status) %}">{% db::htmlEscape(server.status) %}</span>
+    </div>
+    <p class="subtitle mono">{% escapedUuid %}</p>
   </div>
+  <form method="post" class="server-actions">
+    <button type="submit" formaction="{% baseUrl %}/start" class="btn btn-primary">Start</button>
+    <button type="submit" formaction="{% baseUrl %}/restart" class="btn btn-warning">Restart</button>
+    <button type="submit" formaction="{% baseUrl %}/stop" class="btn btn-danger">Stop</button>
+  </form>
 </section>
 
+<%view TaskBar %>
+
+<%c++ if (!server.errorMessage.empty()) { %>
+  <div class="alert alert-error">{% db::htmlEscape(server.errorMessage) %}</div>
+<%c++ } %>
+
+<section class="card">
+  <div class="meta-grid">
+    <div class="meta-item">
+      <span class="meta-label">Software</span>
+      <span class="meta-value">{% db::htmlEscape(server.software) %}</span>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label">Version</span>
+      <span class="meta-value mono">{% db::htmlEscape(server.version) %}</span>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label">Port</span>
+      <span class="meta-value mono">{% server.port %}</span>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label">Max RAM</span>
+      <span class="meta-value mono">{% db::htmlEscape(server.maxRam) %}</span>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label">JAR File</span>
+      <span class="meta-value mono">{% db::htmlEscape(server.jarName) %}</span>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label">EULA</span>
+      <span class="meta-value"><%c++ if (server.eulaAccepted) { %>Accepted<%c++ } else { %>Not accepted<%c++ } %></span>
+    </div>
+  </div>
+</section>
 
 <%view Footer %>

@@ -1,0 +1,16 @@
+<%inc
+#include "db/Database.h"
+%>
+
+<%c++
+    auto server = @@.get<db::ServerRecord>("server");
+    const std::string escapedUuid = db::htmlEscape(server.uuid);
+    const std::string activeTab = @@.get<std::string>("activeTab");
+%>
+
+<nav class="server-tabs" aria-label="Server navigation">
+  <a href="/dashboard/server/{% escapedUuid %}" class="server-tab<%c++ if (activeTab == "overview") { %> active<%c++ } %>">Overview</a>
+  <a href="/dashboard/server/{% escapedUuid %}/console" class="server-tab<%c++ if (activeTab == "console") { %> active<%c++ } %>">Console</a>
+  <a href="/dashboard/server/{% escapedUuid %}/settings" class="server-tab<%c++ if (activeTab == "settings") { %> active<%c++ } %>">Settings</a>
+
+</nav>

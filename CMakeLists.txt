@@ -61,7 +61,7 @@ endforeach()
 unset(_dir_sources)
 unset(_source_dir)
 
-add_executable (DrogonController ${PROJECT_SOURCES} "minecraft/Downloader.cc")
+add_executable (DrogonController ${PROJECT_SOURCES} "minecraft/Downloader.cc" "minecraft/ServerProcess.h" "minecraft/ServerProcess.cc" "minecraft/ServerManager.h" "minecraft/ServerManager.cc")
 
 find_package(OpenSSL REQUIRED)
 target_include_directories(DrogonController PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

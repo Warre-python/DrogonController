@@ -164,6 +164,72 @@ std::vector<ServerRecord> listServers()
     return out;
 }
 
+std::vector<ServerRecord> getServersByUserId(int userId)
+{
+    std::vector<ServerRecord> out;
+    auto rows = client()->execSqlSync(
+        "SELECT id, uuid, COALESCE(owner_id, 0) AS owner_id, name, software, version, port, "
+        "       max_ram, eula_accepted, COALESCE(jar_name, 'server.jar') AS jar_name, "
+        "       status, COALESCE(error_message, '') AS error_message, created_at "
+        "FROM servers WHERE owner_id = ? ORDER BY id DESC;",
+        userId);
+    out.reserve(rows.size());
+    for (const auto &row : rows)
+    {
+        ServerRecord rec;
+        rec.id = row["id"].as<int>();
+        rec.uuid = row["uuid"].as<std::string>();
+        rec.ownerId = row["owner_id"].as<int>();
+        rec.name = row["name"].as<std::string>();
+        rec.software = row["software"].as<std::string>();
+        rec.version = row["version"].as<std::string>();
+        rec.port = row["port"].as<int>();
+        rec.maxRam = row["max_ram"].as<std::string>();
+        rec.eulaAccepted = row["eula_accepted"].as<int>() != 0;
+        rec.jarName = row["jar_name"].as<std::string>();
+        rec.status = row["status"].as<std::string>();
+        rec.errorMessage = row["error_message"].as<std::string>();
+        rec.createdAt = row["created_at"].as<std::string>();
+        out.push_back(std::move(rec));
+    }
+    return out;
+}
+
+std::optional<ServerRecord> getServerByUuid(const std::string& uuid)
+{
+    auto rows = client()->execSqlSync(
+        "SELECT id, uuid, COALESCE(owner_id, 0) AS owner_id, name, software, version, port, "
+        "       max_ram, eula_accepted, COALESCE(jar_name, 'server.jar') AS jar_name, "
+        "       status, COALESCE(error_message, '') AS error_message, created_at "
+        "FROM servers WHERE uuid = ?;",
+        uuid);
+    if (rows.empty())
+    {
+        return std::nullopt;
+    }
+    const auto &row = rows[0];
+    ServerRecord rec;
+    rec.id = row["id"].as<int>();
+    rec.uuid = row["uuid"].as<std::string>();
+    rec.ownerId = row["owner_id"].as<int>();
+    rec.name = row["name"].as<std::string>();
+    rec.software = row["software"].as<std::string>();
+    rec.version = row["version"].as<std::string>();
+    rec.port = row["port"].as<int>();
+    rec.maxRam = row["max_ram"].as<std::string>();
+    rec.eulaAccepted = row["eula_accepted"].as<int>() != 0;
+    rec.jarName = row["jar_name"].as<std::string>();
+    rec.status = row["status"].as<std::string>();
+    rec.errorMessage = row["error_message"].as<std::string>();
+    rec.createdAt = row["created_at"].as<std::string>();
+    return std::make_optional(std::move(rec));
+}
+
+void deleteServerByUuid(const std::string& uuid)
+{
+	client()->execSqlSync("DELETE FROM servers WHERE uuid = ?;", uuid);
+}
+
 void populateLayoutData(drogon::HttpViewData &data,
                         const drogon::HttpRequestPtr &req,
                         const std::string &title)

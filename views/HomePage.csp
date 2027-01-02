@@ -1,13 +1,9 @@
 <%view Header %>
 
-<section class="section-header">
-  <div>
-    <h1>Drogon Controller</h1>
-    <p class="subtitle">Is Made By Warrox</p>
-
-    <a href="/dashboard" class="nav-link">Go To Your Dashboard</a>
-  </div>
-  
-
+<section class="card hero-card">
+  <h1>Drogon Controller</h1>
+  <p class="subtitle">Manage, launch, and monitor your Minecraft servers from one clean panel.</p>
+  <a href="/dashboard" class="btn btn-primary">Go to Dashboard</a>
+</section>
 
 <%view Footer %>

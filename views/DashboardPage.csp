@@ -7,59 +7,68 @@
 <section class="section-header">
   <div>
     <h1>Dashboard</h1>
+    <p class="subtitle">Your Minecraft servers and live status.</p>
   </div>
-  <%c++ if (!@@.get<bool>("loggedIn")) { %>
-      <p>First Login or Create an Account!</p>
-      <br />
-      <a href="/auth/login" class="nav-link">Sign In</a>
-      <a href="/auth/register" class="nav-link">Register</a>
-  <%c++ } else { %>
-      <a href="/dashboard/create_server" class="btn btn-primary">Create a server</a>
+  <%c++ if (@@.get<bool>("loggedIn")) { %>
+    <a href="/dashboard/create_server" class="btn btn-primary">Create a server</a>
   <%c++ } %>
 </section>
 
-<%c++ if (@@.get<bool>("loggedIn")) {
+<%c++ if (!@@.get<bool>("loggedIn")) { %>
+  <section class="card empty-state">
+    <p class="subtitle">Sign in or create an account to manage your servers.</p>
+    <div class="server-actions">
+      <a href="/auth/login" class="btn btn-primary">Sign In</a>
+      <a href="/auth/register" class="btn btn-ghost">Register</a>
+    </div>
+  </section>
+<%c++ } else {
         auto servers = @@.get<std::vector<db::ServerRecord>>("servers");
         if (servers.empty()) { %>
-          <p>No servers yet. Create your first server to get started.</p>
+          <section class="card empty-state">
+            <p class="subtitle">No servers yet. Create your first server to get started.</p>
+            <a href="/dashboard/create_server" class="btn btn-primary">Create your first server</a>
+          </section>
 <%c++   } else { %>
-          <div class="card">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Software</th>
-                  <th>Version</th>
-                  <th>Port</th>
-                  <th>RAM</th>
-                  <th>JAR</th>
-                  <th>Status</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                <%c++ for (const auto& s : servers) { %>
+          <section class="card table-card">
+            <div class="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td>{% db::htmlEscape(s.name) %}</td>
-                    <td>{% db::htmlEscape(s.software) %}</td>
-                    <td>{% db::htmlEscape(s.version) %}</td>
-                    <td>{% s.port %}</td>
-                    <td>{% db::htmlEscape(s.maxRam) %}</td>
-                    <td>{% db::htmlEscape(s.jarName) %}</td>
-                    <td>
-                      {% db::htmlEscape(s.status) %}
-                      <%c++ if (!s.errorMessage.empty()) { %>
-                        <br /><small>{% db::htmlEscape(s.errorMessage) %}</small>
-                      <%c++ } %>
-                    </td>
-                    <td>
-                      <a href="/dashboard/server/{% db::htmlEscape(s.uuid) %}" class="btn btn-primary">Go to Server</a>
-                    </td>
+                    <th>Name</th>
+                    <th>Software</th>
+                    <th>Version</th>
+                    <th>Port</th>
+                    <th>RAM</th>
+                    <th>JAR</th>
+                    <th>Status</th>
+                    <th class="text-right">Action</th>
                   </tr>
-                <%c++ } %>
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  <%c++ for (const auto& s : servers) { %>
+                    <tr>
+                      <td><strong>{% db::htmlEscape(s.name) %}</strong></td>
+                      <td>{% db::htmlEscape(s.software) %}</td>
+                      <td class="mono">{% db::htmlEscape(s.version) %}</td>
+                      <td class="mono">{% s.port %}</td>
+                      <td class="mono">{% db::htmlEscape(s.maxRam) %}</td>
+                      <td class="mono">{% db::htmlEscape(s.jarName) %}</td>
+                      <td>
+                        <span class="status-badge status-{% db::htmlEscape(s.status) %}">{% db::htmlEscape(s.status) %}</span>
+                        <%c++ if (!s.errorMessage.empty()) { %>
+                          <small class="cell-error">{% db::htmlEscape(s.errorMessage) %}</small>
+                        <%c++ } %>
+                      </td>
+                      <td class="text-right">
+                        <a href="/dashboard/server/{% db::htmlEscape(s.uuid) %}" class="btn btn-ghost btn-sm">Manage</a>
+                      </td>
+                    </tr>
+                  <%c++ } %>
+                </tbody>
+              </table>
+            </div>
+          </section>
 <%c++   }
       } %>
 

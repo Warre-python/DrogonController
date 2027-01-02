@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -11,6 +12,8 @@
 
 #include "db/Database.h"
 #include "utils/ServerFetcher.h"
+
+#include "minecraft/ServerManager.h"
 
 namespace fs = std::filesystem;
 
@@ -89,6 +92,47 @@ drogon::HttpResponsePtr redirectWithError(const std::string& path, const std::st
         path + "?error=" + drogon::utils::urlEncode(message));
 }
 
+fs::path dataRootDir() {
+    if (const char* env = std::getenv("DATA_DIR"); env && *env) {
+        return fs::path(env);
+    }
+#ifndef _WIN32
+    std::error_code ec;
+    if (fs::is_directory("/data", ec)) {
+        return fs::path("/data");
+    }
+#endif
+    return fs::path("./data");
+}
+
+fs::path serverDirFor(const std::string& uuid) {
+    return dataRootDir() / "servers" / uuid;
+}
+
+void reconcileServerStatus(db::ServerRecord& server) {
+    if (server.status == "running" && !minecraft::ServerManager::isRunning(server.uuid)) {
+        server.status = "stopped";
+        try {
+            db::updateServerStatus(server.uuid, "stopped");
+        } catch (const std::exception& e) {
+            LOG_ERROR << "Failed to reconcile status for " << server.uuid << ": " << e.what();
+        }
+    }
+}
+
+minecraft::ServerProcess::ExitCallback makeExitCallback(const std::string& uuid) {
+    return [uuid]() {
+        if (minecraft::ServerManager::isRunning(uuid)) {
+            return;
+        }
+        try {
+            db::updateServerStatus(uuid, "stopped");
+        } catch (const std::exception& e) {
+            LOG_ERROR << "Failed to update stopped status for " << uuid << ": " << e.what();
+        }
+    };
+}
+
 } // namespace
 
 void DrogonController::homePage(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback) {
@@ -100,7 +144,11 @@ void DrogonController::homePage(const drogon::HttpRequestPtr& req, std::function
 void DrogonController::dashboard(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback) {
     drogon::HttpViewData data;
     db::populateLayoutData(data, req, "Dashboard");
-    data.insert("servers", db::listServers());
+    auto servers = db::getServersByUserId(req->session()->get<int>("user_id"));
+    for (auto& s : servers) {
+        reconcileServerStatus(s);
+    }
+    data.insert("servers", servers);
     callback(drogon::HttpResponse::newHttpViewResponse("DashboardPage", data));
 }
 
@@ -197,7 +245,7 @@ void DrogonController::createServerForm(const drogon::HttpRequestPtr& req, std::
         return;
     }
 
-    const fs::path serverDir = fs::path("./data/servers") / uuid;
+    const fs::path serverDir = serverDirFor(uuid);
     auto fetcher = std::make_shared<utils::ServerFetcher>();
 
     fetcher->resolveJar(
@@ -255,8 +303,262 @@ void DrogonController::createServerForm(const drogon::HttpRequestPtr& req, std::
         "/dashboard?success=" + drogon::utils::urlEncode("Server creation started")));
 }
 
-void DrogonController::serverPage(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback) {
+void DrogonController::serverPage(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+    auto server = db::getServerByUuid(uuid);
+    if (!server) {
+        callback(redirectWithError("/dashboard", "Server not found"));
+        return;
+    }
+    reconcileServerStatus(*server);
+
     drogon::HttpViewData data;
-    db::populateLayoutData(data, req, "Server");
+    db::populateLayoutData(data, req, server->name);
+    data.insert("server", *server);
+    data.insert("activeTab", std::string("overview"));
     callback(drogon::HttpResponse::newHttpViewResponse("ServerPage", data));
 }
+
+void DrogonController::startServer(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+    auto server = db::getServerByUuid(uuid);
+    if (!server) {
+        callback(redirectWithError("/dashboard", "Server not found"));
+        return;
+    }
+
+    const fs::path workDir = serverDirFor(uuid);
+    std::string error;
+    minecraft::ServerManager::clearLogs(uuid);
+    if (!minecraft::ServerManager::start(
+        uuid,
+        workDir,
+        "java",
+        server->jarName,
+        "512M",
+        server->maxRam,
+        [uuid](const std::string& line) {
+            LOG_INFO << "[MC " << uuid << "] " << line;
+        },
+        error,
+        makeExitCallback(uuid))) {
+        callback(redirectWithError("/dashboard/server/" + uuid, error));
+        return;
+    }
+    db::updateServerStatus(uuid, "running");
+
+    callback(drogon::HttpResponse::newRedirectionResponse(
+        "/dashboard/server/" + uuid + "?success=" + drogon::utils::urlEncode("Server started")));
+}
+
+void DrogonController::restartServer(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+    auto server = db::getServerByUuid(uuid);
+    if (!server) {
+        callback(redirectWithError("/dashboard", "Server not found"));
+        return;
+    }
+
+    const fs::path workDir = serverDirFor(uuid);
+    std::string error;
+    if (!minecraft::ServerManager::restart(
+        uuid,
+        workDir,
+        "java",
+        server->jarName,
+        "512M",
+        server->maxRam,
+        [uuid](const std::string& line) {
+            LOG_INFO << "[MC " << uuid << "] " << line;
+        },
+        error,
+        makeExitCallback(uuid))) {
+        callback(redirectWithError("/dashboard/server/" + uuid, error));
+        return;
+    }
+    db::updateServerStatus(uuid, "running");
+
+    callback(drogon::HttpResponse::newRedirectionResponse(
+        "/dashboard/server/" + uuid + "?success=" + drogon::utils::urlEncode("Server restarted")));
+}
+
+void DrogonController::stopServer(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+    auto server = db::getServerByUuid(uuid);
+    if (!server) {
+        callback(redirectWithError("/dashboard", "Server not found"));
+        return;
+    }
+
+    minecraft::ServerManager::stop(uuid);
+    db::updateServerStatus(uuid, "stopped");
+
+    callback(drogon::HttpResponse::newRedirectionResponse(
+        "/dashboard/server/" + uuid + "?success=" + drogon::utils::urlEncode("Server stopped")));
+}
+
+void DrogonController::consolePage(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+    auto server = db::getServerByUuid(uuid);
+    if (!server) {
+        callback(redirectWithError("/dashboard", "Server not found"));
+        return;
+    }
+    reconcileServerStatus(*server);
+
+    drogon::HttpViewData data;
+    db::populateLayoutData(data, req, server->name + " - Console");
+    data.insert("server", *server);
+    data.insert("activeTab", std::string("console"));
+    callback(drogon::HttpResponse::newHttpViewResponse("ConsolePage", data));
+}
+
+void DrogonController::serverLogs(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+    auto server = db::getServerByUuid(uuid);
+    if (!server) {
+        callback(db::errorResponse(drogon::k404NotFound, "Server not found"));
+        return;
+    }
+    reconcileServerStatus(*server);
+
+    uint64_t since = 0;
+    const std::string sinceParam = req->getParameter("since");
+    if (!sinceParam.empty()) {
+        try {
+            since = std::stoull(sinceParam);
+        } catch (...) {
+            since = 0;
+        }
+    }
+
+    const auto batch = minecraft::ServerManager::getLogsSince(uuid, since);
+    Json::Value body;
+    body["status"] = server->status;
+    body["running"] = minecraft::ServerManager::isRunning(uuid);
+    body["nextSeq"] = static_cast<Json::UInt64>(batch.nextSeq);
+
+    Json::Value linesJson(Json::arrayValue);
+    for (const auto& entry : batch.lines) {
+        Json::Value item;
+        item["seq"] = static_cast<Json::UInt64>(entry.seq);
+        item["text"] = entry.text;
+        linesJson.append(item);
+    }
+    body["lines"] = linesJson;
+
+    callback(db::jsonResponse(drogon::k200OK, body));
+}
+
+void DrogonController::sendServerCommand(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+    if (!db::verifyCsrf(req)) {
+        callback(db::errorResponse(drogon::k403Forbidden, "Invalid security token"));
+        return;
+    }
+
+    auto server = db::getServerByUuid(uuid);
+    if (!server) {
+        callback(db::errorResponse(drogon::k404NotFound, "Server not found"));
+        return;
+    }
+
+    const std::string cmd = trim(req->getParameter("command"));
+    if (cmd.empty()) {
+        callback(db::errorResponse(drogon::k400BadRequest, "Command cannot be empty"));
+        return;
+    }
+
+    if (!minecraft::ServerManager::sendCommand(uuid, cmd)) {
+        callback(db::errorResponse(drogon::k409Conflict, "Server is not running"));
+        return;
+    }
+
+    Json::Value body;
+    body["ok"] = true;
+    callback(db::jsonResponse(drogon::k200OK, body));
+}
+
+void DrogonController::settingsPage(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+	auto server = db::getServerByUuid(uuid);
+	if (!server) {
+		callback(db::errorResponse(drogon::k404NotFound, "Server not found"));
+		return;
+	}
+	reconcileServerStatus(*server);
+	drogon::HttpViewData data;
+	db::populateLayoutData(data, req, server->name + " - Settings");
+	data.insert("server", *server);
+	data.insert("activeTab", std::string("settings"));
+	callback(drogon::HttpResponse::newHttpViewResponse("SettingsPage", data));
+}
+
+void DrogonController::updateSettings(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+	auto server = db::getServerByUuid(uuid);
+	if (!server) {
+		callback(db::errorResponse(drogon::k404NotFound, "Server not found"));
+		return;
+	}
+	reconcileServerStatus(*server);
+	if (!db::verifyCsrf(req)) {
+		callback(db::errorResponse(drogon::k403Forbidden, "Invalid security token"));
+		return;
+	}
+	const std::string newName = trim(req->getParameter("name"));
+	const std::string newPortStr = trim(req->getParameter("port"));
+	const std::string newMaxRam = trim(req->getParameter("max_ram"));
+	if (newName.empty() || newName.size() > 64) {
+		callback(db::errorResponse(drogon::k400BadRequest, "Server name must be between 1 and 64 characters"));
+		return;
+	}
+	int newPort = server->port;
+	if (!newPortStr.empty() && !parsePort(newPortStr, newPort)) {
+		callback(db::errorResponse(drogon::k400BadRequest, "Port must be a number between 1024 and 65535"));
+		return;
+	}
+	if (!isValidMaxRam(newMaxRam)) {
+		callback(db::errorResponse(drogon::k400BadRequest, "Invalid RAM value (use e.g. 2G, 4G, 2048M)"));
+		return;
+	}
+	try {
+		if (newPort != server->port && db::isPortInUse(newPort)) {
+			callback(db::errorResponse(drogon::k409Conflict, "Port " + std::to_string(newPort) + " is already in use by another server"));
+			return;
+		}
+	}
+	catch (const std::exception& e) {
+		LOG_ERROR << "Port check failed: " << e.what();
+		callback(db::errorResponse(drogon::k500InternalServerError, "Database error while checking port"));
+		return;
+	}
+	server->name = newName;
+	server->port = newPort;
+	server->maxRam = newMaxRam;
+	try {
+		db::updateServerStatus(server->uuid, server->status, server->jarName);
+	}
+	catch (const std::exception& e) {
+		LOG_ERROR << "Failed to update server status: " << e.what();
+		callback(db::errorResponse(drogon::k500InternalServerError, "Database error while updating server status"));
+		return;
+	}
+	callback(db::jsonResponse(drogon::k200OK, Json::Value()));
+}
+
+void DrogonController::deleteServer(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+	auto server = db::getServerByUuid(uuid);
+	if (!server) {
+		callback(db::errorResponse(drogon::k404NotFound, "Server not found"));
+		return;
+	}
+	reconcileServerStatus(*server);
+	if (!db::verifyCsrf(req)) {
+		callback(db::errorResponse(drogon::k403Forbidden, "Invalid security token"));
+		return;
+	}
+	try {
+		minecraft::ServerManager::stop(uuid);
+		db::deleteServerByUuid(uuid);
+		fs::remove_all(serverDirFor(uuid));
+	}
+	catch (const std::exception& e) {
+		LOG_ERROR << "Failed to delete server: " << e.what();
+		callback(db::errorResponse(drogon::k500InternalServerError, "Failed to delete server"));
+		return;
+	}
+	callback(drogon::HttpResponse::newRedirectionResponse(
+		"/dashboard?success=" + drogon::utils::urlEncode("Server deleted")));
+}   

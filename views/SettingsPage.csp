@@ -1,0 +1,66 @@
+<%inc
+#include "db/Database.h"
+%>
+
+<%view Header %>
+
+<%c++
+    auto server = @@.get<db::ServerRecord>("server");
+    const std::string escapedUuid = db::htmlEscape(server.uuid);
+    const std::string baseUrl = "/dashboard/server/" + escapedUuid;
+    const std::string csrfToken = db::htmlEscape(@@.get<std::string>("csrfToken"));
+%>
+
+<section class="section-header">
+  <div>
+    <div class="server-title-row">
+      <h1>{% db::htmlEscape(server.name) %}</h1>
+      <span id="server-status-badge" class="status-badge status-{% db::htmlEscape(server.status) %}">{% db::htmlEscape(server.status) %}</span>
+    </div>
+    <p class="subtitle mono">{% escapedUuid %}</p>
+  </div>
+  <form method="post" class="server-actions">
+    <button type="submit" formaction="{% baseUrl %}/start" class="btn btn-primary">Start</button>
+    <button type="submit" formaction="{% baseUrl %}/restart" class="btn btn-warning">Restart</button>
+    <button type="submit" formaction="{% baseUrl %}/stop" class="btn btn-danger">Stop</button>
+  </form>
+</section>
+
+<%view TaskBar %>
+
+<section class="card console-card">
+  <div class="console-toolbar">
+    <span class="subtitle">Settings</span>
+
+  </div>
+
+  <form method="post" action="{% baseUrl %}/update_settings" class="form-grid">
+    <input type="hidden" name="_csrf" value="{% csrfToken %}" />
+    <div class="form-field">
+      <label for="name">Server name</label>
+      <input id="name" name="name" type="text" required maxlength="64" value="{% db::htmlEscape(server.name) %}" />
+    </div>
+    <div class="form-field">
+      <label for="port">Server port</label>
+      <input id="port" name="port" type="number" min="1024" max="65535" value="{% server.port %}" required />
+    </div>
+    <div class="form-field">
+      <label for="max_ram">Max RAM</label>
+      <select name="max_ram" id="max_ram">
+        <%c++ std::vector<std::string> ramOptions = {"1G", "2G", "4G", "6G", "8G", "12G"};
+              for (const auto& option : ramOptions) { %>
+          <option value="{% option %}"<%c++ if (option == server.maxRam) { %> selected<%c++ } %>>{% option %}</option>
+        <%c++ } %>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Save Settings</button>
+   </form>
+   <form method="post" action="{% baseUrl %}/delete" class="form-grid">
+    <input type="hidden" name="_csrf" value="{% csrfToken %}" />
+    <button type="submit" class="btn btn-danger">Delete Server</button>
+  </form>
+</section>
+
+
+
+<%view Footer %>

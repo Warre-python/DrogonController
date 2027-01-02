@@ -1,0 +1,130 @@
+<%inc
+#include "db/Database.h"
+%>
+
+<%view Header %>
+
+<%c++
+    auto server = @@.get<db::ServerRecord>("server");
+    const std::string escapedUuid = db::htmlEscape(server.uuid);
+    const std::string baseUrl = "/dashboard/server/" + escapedUuid;
+    const std::string csrfToken = db::htmlEscape(@@.get<std::string>("csrfToken"));
+%>
+
+<section class="section-header">
+  <div>
+    <div class="server-title-row">
+      <h1>{% db::htmlEscape(server.name) %}</h1>
+      <span id="server-status-badge" class="status-badge status-{% db::htmlEscape(server.status) %}">{% db::htmlEscape(server.status) %}</span>
+    </div>
+    <p class="subtitle mono">{% escapedUuid %}</p>
+  </div>
+  <form method="post" class="server-actions">
+    <button type="submit" formaction="{% baseUrl %}/start" class="btn btn-primary">Start</button>
+    <button type="submit" formaction="{% baseUrl %}/restart" class="btn btn-warning">Restart</button>
+    <button type="submit" formaction="{% baseUrl %}/stop" class="btn btn-danger">Stop</button>
+  </form>
+</section>
+
+<%view TaskBar %>
+
+<section class="card console-card">
+  <div class="console-toolbar">
+    <span class="subtitle">Live Console</span>
+    <span id="console-hint" class="hint">Polling every 1s</span>
+  </div>
+
+  <pre id="console-output" class="console-output"><span class="console-empty">Waiting for console output...</span></pre>
+
+  <form id="console-form" class="console-input-row" autocomplete="off">
+    <input type="hidden" id="console-csrf" value="{% csrfToken %}" />
+    <input type="text" id="console-command" placeholder="Enter server command (e.g. list, say hello, stop)" />
+    <button type="submit" id="console-send" class="btn btn-primary">Send</button>
+  </form>
+</section>
+
+<script>
+  (function () {
+    const baseUrl = "{% baseUrl %}";
+    const output = document.getElementById("console-output");
+    const statusBadge = document.getElementById("server-status-badge");
+    const hint = document.getElementById("console-hint");
+    const form = document.getElementById("console-form");
+    const cmdInput = document.getElementById("console-command");
+    const sendBtn = document.getElementById("console-send");
+    const csrfInput = document.getElementById("console-csrf");
+
+    let nextSeq = 0;
+    let hasLines = false;
+
+    function updateStatus(status, running) {
+      statusBadge.textContent = status;
+      statusBadge.className = "status-badge status-" + status;
+      cmdInput.disabled = !running;
+      sendBtn.disabled = !running;
+      hint.textContent = running ? "Live · updating every 1s" : "Server offline";
+    }
+
+    function appendLines(lines) {
+      if (!lines || lines.length === 0) return;
+      const nearBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 60;
+      if (!hasLines) {
+        output.textContent = "";
+        hasLines = true;
+      }
+      for (const entry of lines) {
+        output.appendChild(document.createTextNode(entry.text + "\n"));
+      }
+      if (nearBottom) {
+        output.scrollTop = output.scrollHeight;
+      }
+    }
+
+    async function pollLogs() {
+      try {
+        const res = await fetch(baseUrl + "/logs?since=" + nextSeq, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        updateStatus(data.status || "stopped", Boolean(data.running));
+        if (typeof data.nextSeq === "number") {
+          nextSeq = data.nextSeq;
+        }
+        appendLines(data.lines);
+      } catch (err) {
+        hint.textContent = "Connection lost, retrying...";
+      }
+    }
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const command = cmdInput.value.trim();
+      if (!command) return;
+
+      const body = new URLSearchParams();
+      body.set("_csrf", csrfInput.value);
+      body.set("command", command);
+
+      try {
+        const res = await fetch(baseUrl + "/command", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: body.toString()
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          hint.textContent = data.error || "Failed to send command";
+          return;
+        }
+        cmdInput.value = "";
+        pollLogs();
+      } catch (err) {
+        hint.textContent = "Failed to send command";
+      }
+    });
+
+    pollLogs();
+    setInterval(pollLogs, 1000);
+  })();
+</script>
+
+<%view Footer %>

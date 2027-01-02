@@ -7,13 +7,17 @@
   <h1>Create Account</h1>
   <form method="post" action="/auth/register" class="form-grid">
     <input type="hidden" name="_csrf" value="{% db::htmlEscape(@@.get<std::string>("csrfToken")) %}" />
-    <label for="username">Username</label>
-    <input id="username" name="username" type="text" required autocomplete="username" />
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" required autocomplete="new-password" />
+    <div class="form-field">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" required autocomplete="username" />
+    </div>
+    <div class="form-field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" required autocomplete="new-password" />
+    </div>
     <button type="submit" class="btn btn-primary">Register</button>
   </form>
-  <p>Already have an account? <a href="/auth/login" class="nav-link">Sign In</a></p>
+  <p class="hint">Already have an account? <a href="/auth/login">Sign In</a></p>
 </section>
 
 <%view Footer %>

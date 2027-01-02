@@ -45,7 +45,11 @@ struct DownloadResult {
 };
 
 struct FetcherConfig {
+#ifdef _WIN32
     std::filesystem::path cacheDir{"./data/cache/jars"};
+#else
+    std::filesystem::path cacheDir{"/data/cache/jars"};
+#endif
     std::string userAgent{"DrogonController/1.0.0"};
     double requestTimeoutSeconds{30.0};
     double downloadTimeoutSeconds{300.0};

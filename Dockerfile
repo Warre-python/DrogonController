@@ -53,14 +53,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl gnupg \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Adoptium Temurin JDKs (8, 17, 21) for Minecraft servers
+# Install Adoptium Temurin JDKs (8, 17, 21, 25) for Minecraft servers
 RUN install -d -m 0755 /etc/apt/keyrings \
     && curl -fsSL https://packages.adoptium.net/artifactory/api/gpg/key/public \
        | gpg --dearmor -o /etc/apt/keyrings/adoptium.gpg \
     && echo "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb noble main" \
        > /etc/apt/sources.list.d/adoptium.list \
     && apt-get update && apt-get install -y --no-install-recommends \
-       temurin-8-jdk temurin-17-jdk temurin-21-jdk \
+       temurin-8-jdk temurin-17-jdk temurin-21-jdk temurin-25-jdk \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy Drogon shared libraries and your compiled app binary
@@ -72,6 +72,7 @@ COPY --from=builder /build/static/ /app/static/
 RUN mkdir -p /data && sed -i 's|"filename": "shop.db"|"filename": "/data/shop.db"|' /app/config.json
 RUN ldconfig
 
+ENV DATA_DIR=/data
 VOLUME ["/data"]
 EXPOSE 8080 25565
 

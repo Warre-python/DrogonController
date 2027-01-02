@@ -6,52 +6,70 @@
 
 <section class="section-header">
   <div>
-    <h1>Create A Server</h1>
+    <h1>Create a Server</h1>
+    <p class="subtitle">Choose your software, version, and resources.</p>
+  </div>
+  <a href="/dashboard" class="btn btn-ghost btn-sm">Back to Dashboard</a>
+</section>
 
-    <form method="post" action="/dashboard/create_server" class="form-grid">
-      <input type="hidden" name="_csrf" value="{% db::htmlEscape(@@.get<std::string>("csrfToken")) %}" />
+<section class="card form-card">
+  <form method="post" action="/dashboard/create_server" class="form-grid">
+    <input type="hidden" name="_csrf" value="{% db::htmlEscape(@@.get<std::string>("csrfToken")) %}" />
 
+    <div class="form-field">
       <label for="name">Server name</label>
       <input id="name" name="name" type="text" required maxlength="64" placeholder="My Minecraft Server" />
+    </div>
 
-      <label for="softwareList">Select a software</label>
-      <select name="software" id="softwareList">
-        <%c++ auto softwareList = @@.get<std::vector<std::string>>("softwareList");
-              for (const auto& software : softwareList) { %>
-          <option value="{%software%}">{%software%}</option>
-        <%c++ } %>
-      </select>
+    <div class="form-row">
+      <div class="form-field">
+        <label for="softwareList">Software</label>
+        <select name="software" id="softwareList">
+          <%c++ auto softwareList = @@.get<std::vector<std::string>>("softwareList");
+                for (const auto& software : softwareList) { %>
+            <option value="{% db::htmlEscape(software) %}">{% db::htmlEscape(software) %}</option>
+          <%c++ } %>
+        </select>
+      </div>
 
-      <label for="versions">Select a version</label>
-      <select name="version" id="versions">
-        <%c++ auto versions = @@.get<std::vector<std::string>>("versions");
-              for (const auto& version : versions) { %>
-          <option value="{%version%}">{%version%}</option>
-        <%c++ } %>
-      </select>
+      <div class="form-field">
+        <label for="versions">Version</label>
+        <select name="version" id="versions">
+          <%c++ auto versions = @@.get<std::vector<std::string>>("versions");
+                for (const auto& version : versions) { %>
+            <option value="{% db::htmlEscape(version) %}">{% db::htmlEscape(version) %}</option>
+          <%c++ } %>
+        </select>
+      </div>
+    </div>
 
-      <label for="port">Server port</label>
-      <input id="port" name="port" type="number" min="1024" max="65535" value="25565" required />
+    <div class="form-row">
+      <div class="form-field">
+        <label for="port">Server port</label>
+        <input id="port" name="port" type="number" min="1024" max="65535" value="25565" required />
+      </div>
 
-      <label for="max_ram">Max RAM</label>
-      <select name="max_ram" id="max_ram">
-        <option value="1G">1G</option>
-        <option value="2G" selected>2G</option>
-        <option value="4G">4G</option>
-        <option value="6G">6G</option>
-        <option value="8G">8G</option>
-        <option value="12G">12G</option>
-        <option value="16G">16G</option>
-      </select>
+      <div class="form-field">
+        <label for="max_ram">Max RAM</label>
+        <select name="max_ram" id="max_ram">
+          <option value="1G">1G</option>
+          <option value="2G" selected>2G</option>
+          <option value="4G">4G</option>
+          <option value="6G">6G</option>
+          <option value="8G">8G</option>
+          <option value="12G">12G</option>
+          <option value="16G">16G</option>
+        </select>
+      </div>
+    </div>
 
-      <label for="eula_accepted">
-        <input id="eula_accepted" name="eula_accepted" type="checkbox" value="on" />
-        I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">Minecraft EULA</a>
-      </label>
+    <label class="checkbox-label" for="eula_accepted">
+      <input id="eula_accepted" name="eula_accepted" type="checkbox" value="on" />
+      <span>I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">Minecraft EULA</a></span>
+    </label>
 
-      <button type="submit" class="btn btn-primary">Create Server</button>
-    </form>
-  </div>
+    <button type="submit" class="btn btn-primary">Create Server</button>
+  </form>
 </section>
 
 <script type="application/json" id="versions-by-software">
@@ -79,4 +97,5 @@
     refreshVersions();
   }
 </script>
+
 <%view Footer %>
