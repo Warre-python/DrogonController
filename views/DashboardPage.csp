@@ -1,3 +1,7 @@
+<%inc
+#include "db/Database.h"
+%>
+
 <%view Header %>
 
 <section class="section-header">
@@ -6,13 +10,57 @@
   </div>
   <%c++ if (!@@.get<bool>("loggedIn")) { %>
       <p>First Login or Create an Account!</p>
-    <br />
+      <br />
       <a href="/auth/login" class="nav-link">Sign In</a>
       <a href="/auth/register" class="nav-link">Register</a>
-    
-  <%c++ } else {%>
-      <a href="/dashboard/create_server" class="nav-link">Create a server</a>
-  <%c++ }%>
+  <%c++ } else { %>
+      <a href="/dashboard/create_server" class="btn btn-primary">Create a server</a>
+  <%c++ } %>
+</section>
 
+<%c++ if (@@.get<bool>("loggedIn")) {
+        auto servers = @@.get<std::vector<db::ServerRecord>>("servers");
+        if (servers.empty()) { %>
+          <p>No servers yet. Create your first server to get started.</p>
+<%c++   } else { %>
+          <div class="card">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Software</th>
+                  <th>Version</th>
+                  <th>Port</th>
+                  <th>RAM</th>
+                  <th>JAR</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <%c++ for (const auto& s : servers) { %>
+                  <tr>
+                    <td>{% db::htmlEscape(s.name) %}</td>
+                    <td>{% db::htmlEscape(s.software) %}</td>
+                    <td>{% db::htmlEscape(s.version) %}</td>
+                    <td>{% s.port %}</td>
+                    <td>{% db::htmlEscape(s.maxRam) %}</td>
+                    <td>{% db::htmlEscape(s.jarName) %}</td>
+                    <td>
+                      {% db::htmlEscape(s.status) %}
+                      <%c++ if (!s.errorMessage.empty()) { %>
+                        <br /><small>{% db::htmlEscape(s.errorMessage) %}</small>
+                      <%c++ } %>
+                    </td>
+                    <td>
+                      <a href="/dashboard/server/{% db::htmlEscape(s.uuid) %}" class="btn btn-primary">Go to Server</a>
+                    </td>
+                  </tr>
+                <%c++ } %>
+              </tbody>
+            </table>
+          </div>
+<%c++   }
+      } %>
 
 <%view Footer %>

@@ -6,34 +6,77 @@
 
 <section class="section-header">
   <div>
-    <h1>Create A server</h1>
+    <h1>Create A Server</h1>
 
-    <form method="post" action="/dashboard/create_server class="form-grid">
-        <label for="softwareList">Select a software</label>
-        <select name="softwareList" id="softwareList">
-          <%c++ auto softwareList = @@.get<std::vector<std::string>>("softwareList");
-                 for (const auto& software : softwareList) { %>
-            <option value="software">{%software%}</option>
-          <%c++ } %>
-        </select>
+    <form method="post" action="/dashboard/create_server" class="form-grid">
+      <input type="hidden" name="_csrf" value="{% db::htmlEscape(@@.get<std::string>("csrfToken")) %}" />
 
-        <label for="versions">Select a Version</label>
-        <select name="versions" id="versions">
-          <%c++ auto versions = @@.get<std::vector<std::string>>("versions");
-                 for (const auto& version : versions) { %>
-            <option value="version">{%version%}</option>
-          <%c++ } %>
-        </select>
+      <label for="name">Server name</label>
+      <input id="name" name="name" type="text" required maxlength="64" placeholder="My Minecraft Server" />
 
-        <button type="submit" class="btn btn-primary">Create Server</button>
+      <label for="softwareList">Select a software</label>
+      <select name="software" id="softwareList">
+        <%c++ auto softwareList = @@.get<std::vector<std::string>>("softwareList");
+              for (const auto& software : softwareList) { %>
+          <option value="{%software%}">{%software%}</option>
+        <%c++ } %>
+      </select>
+
+      <label for="versions">Select a version</label>
+      <select name="version" id="versions">
+        <%c++ auto versions = @@.get<std::vector<std::string>>("versions");
+              for (const auto& version : versions) { %>
+          <option value="{%version%}">{%version%}</option>
+        <%c++ } %>
+      </select>
+
+      <label for="port">Server port</label>
+      <input id="port" name="port" type="number" min="1024" max="65535" value="25565" required />
+
+      <label for="max_ram">Max RAM</label>
+      <select name="max_ram" id="max_ram">
+        <option value="1G">1G</option>
+        <option value="2G" selected>2G</option>
+        <option value="4G">4G</option>
+        <option value="6G">6G</option>
+        <option value="8G">8G</option>
+        <option value="12G">12G</option>
+        <option value="16G">16G</option>
+      </select>
+
+      <label for="eula_accepted">
+        <input id="eula_accepted" name="eula_accepted" type="checkbox" value="on" />
+        I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">Minecraft EULA</a>
+      </label>
+
+      <button type="submit" class="btn btn-primary">Create Server</button>
     </form>
-
   </div>
-  <%c++ if (!@@.get<bool>("loggedIn")) { %>
-      <p>First Login or Create an Account!</p>
-      <a href="/auth/login" class="nav-link">Sign In</a>
-      <a href="/auth/register" class="btn btn-primary btn-sm">Register</a>
-  <%c++ } %>
+</section>
 
+<script type="application/json" id="versions-by-software">
+  <%c++ $$ << @@.get<std::string>("versionsJson"); %>
+</script>
 
+<script>
+  const catalog = JSON.parse(document.getElementById("versions-by-software").textContent || "{}");
+  const swSelect = document.getElementById("softwareList");
+  const verSelect = document.getElementById("versions");
+
+  function refreshVersions() {
+    const list = catalog[swSelect.value] || [];
+    verSelect.innerHTML = "";
+    for (const v of list) {
+      const opt = document.createElement("option");
+      opt.value = v;
+      opt.textContent = v;
+      verSelect.appendChild(opt);
+    }
+  }
+
+  swSelect.addEventListener("change", refreshVersions);
+  if (catalog[swSelect.value]) {
+    refreshVersions();
+  }
+</script>
 <%view Footer %>

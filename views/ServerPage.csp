@@ -1,0 +1,15 @@
+<%inc
+#include "db/Database.h"
+%>
+
+<%view Header %>
+
+<section class="section-header">
+  <div>
+    <h1>Server: {% db::htmlEscape(@@.get<std::string>("serverName")) %}</h1>
+
+  </div>
+</section>
+
+
+<%view Footer %>

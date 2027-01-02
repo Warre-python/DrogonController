@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.10)
 project(DrogonController_test CXX)
 
-add_executable(${PROJECT_NAME} test_main.cc)
+find_package(OpenSSL REQUIRED)
 
-# ##############################################################################
-# If you include the drogon source code locally in your project, use this method
-# to add drogon 
-# target_link_libraries(${PROJECT_NAME} PRIVATE drogon)
-#
-# and comment out the following lines
-target_link_libraries(${PROJECT_NAME} PRIVATE Drogon::Drogon)
+add_executable(${PROJECT_NAME}
+    test_main.cc
+    ${CMAKE_SOURCE_DIR}/utils/ServerFetcher.cc
+)
+
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(${PROJECT_NAME} PRIVATE Drogon::Drogon OpenSSL::Crypto)
 
 ParseAndAddDrogonTests(${PROJECT_NAME})

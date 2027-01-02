@@ -6,6 +6,25 @@
 
 namespace db
 {
+namespace
+{
+void ensureColumn(const drogon::orm::DbClientPtr &db,
+                  const std::string &table,
+                  const std::string &column,
+                  const std::string &definition)
+{
+    auto rows = db->execSqlSync("PRAGMA table_info(" + table + ");");
+    for (const auto &row : rows)
+    {
+        if (row["name"].as<std::string>() == column)
+        {
+            return;
+        }
+    }
+    db->execSqlSync("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition + ";");
+}
+} // namespace
+
 void initSchema()
 {
     auto db = client();
@@ -28,17 +47,121 @@ void initSchema()
         "CREATE TABLE IF NOT EXISTS servers ("
         "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
         "  uuid TEXT NOT NULL UNIQUE,"
+        "  owner_id INTEGER,"
         "  name TEXT NOT NULL,"
         "  software TEXT NOT NULL,"
         "  version TEXT NOT NULL,"
         "  port INTEGER NOT NULL DEFAULT 25565,"
         "  max_ram TEXT NOT NULL DEFAULT '2G',"
         "  eula_accepted INTEGER NOT NULL DEFAULT 0,"
+        "  jar_name TEXT NOT NULL DEFAULT 'server.jar',"
         "  status TEXT NOT NULL DEFAULT 'creating',"
-        "  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        "  error_message TEXT NOT NULL DEFAULT '',"
+        "  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+        "  FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE SET NULL"
         ");");
-   
 
+    // Additive migrations for pre-existing databases created before these columns existed.
+    ensureColumn(db, "servers", "owner_id", "INTEGER");
+    ensureColumn(db, "servers", "jar_name", "TEXT NOT NULL DEFAULT 'server.jar'");
+    ensureColumn(db, "servers", "error_message", "TEXT NOT NULL DEFAULT ''");
+}
+
+bool isPortInUse(int port)
+{
+    auto res = client()->execSqlSync("SELECT 1 FROM servers WHERE port = ? LIMIT 1;", port);
+    return !res.empty();
+}
+
+void insertServer(const ServerRecord &server)
+{
+    if (server.ownerId > 0)
+    {
+        client()->execSqlSync(
+            "INSERT INTO servers (uuid, owner_id, name, software, version, port, max_ram, eula_accepted, jar_name, status, error_message) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+            server.uuid,
+            server.ownerId,
+            server.name,
+            server.software,
+            server.version,
+            server.port,
+            server.maxRam,
+            server.eulaAccepted ? 1 : 0,
+            server.jarName,
+            server.status,
+            server.errorMessage);
+    }
+    else
+    {
+        client()->execSqlSync(
+            "INSERT INTO servers (uuid, name, software, version, port, max_ram, eula_accepted, jar_name, status, error_message) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+            server.uuid,
+            server.name,
+            server.software,
+            server.version,
+            server.port,
+            server.maxRam,
+            server.eulaAccepted ? 1 : 0,
+            server.jarName,
+            server.status,
+            server.errorMessage);
+    }
+}
+
+void updateServerStatus(const std::string &uuid,
+                        const std::string &status,
+                        const std::string &jarName,
+                        const std::string &errorMessage)
+{
+    if (!jarName.empty())
+    {
+        client()->execSqlSync(
+            "UPDATE servers SET status = ?, jar_name = ?, error_message = ? WHERE uuid = ?;",
+            status,
+            jarName,
+            errorMessage,
+            uuid);
+    }
+    else
+    {
+        client()->execSqlSync(
+            "UPDATE servers SET status = ?, error_message = ? WHERE uuid = ?;",
+            status,
+            errorMessage,
+            uuid);
+    }
+}
+
+std::vector<ServerRecord> listServers()
+{
+    std::vector<ServerRecord> out;
+    auto rows = client()->execSqlSync(
+        "SELECT id, uuid, COALESCE(owner_id, 0) AS owner_id, name, software, version, port, "
+        "       max_ram, eula_accepted, COALESCE(jar_name, 'server.jar') AS jar_name, "
+        "       status, COALESCE(error_message, '') AS error_message, created_at "
+        "FROM servers ORDER BY id DESC;");
+    out.reserve(rows.size());
+    for (const auto &row : rows)
+    {
+        ServerRecord rec;
+        rec.id = row["id"].as<int>();
+        rec.uuid = row["uuid"].as<std::string>();
+        rec.ownerId = row["owner_id"].as<int>();
+        rec.name = row["name"].as<std::string>();
+        rec.software = row["software"].as<std::string>();
+        rec.version = row["version"].as<std::string>();
+        rec.port = row["port"].as<int>();
+        rec.maxRam = row["max_ram"].as<std::string>();
+        rec.eulaAccepted = row["eula_accepted"].as<int>() != 0;
+        rec.jarName = row["jar_name"].as<std::string>();
+        rec.status = row["status"].as<std::string>();
+        rec.errorMessage = row["error_message"].as<std::string>();
+        rec.createdAt = row["created_at"].as<std::string>();
+        out.push_back(std::move(rec));
+    }
+    return out;
 }
 
 void populateLayoutData(drogon::HttpViewData &data,

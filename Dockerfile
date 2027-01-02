@@ -26,10 +26,17 @@ RUN git clone --depth 1 --recurse-submodules --shallow-submodules \
     && cmake --install /tmp/drogon/build \
     && rm -rf /tmp/drogon
 
-# Copy project source and compile
+# Install ccache in its own layer so the cached Drogon build is preserved
+RUN apt-get update && apt-get install -y --no-install-recommends ccache \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy project source and compile with BuildKit ccache mount
 COPY . /src
-RUN cmake -S /src -B /build -G Ninja \
+RUN --mount=type=cache,target=/root/.ccache \
+    cmake -S /src -B /build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+    -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
     && cmake --build /build -j2
 
 

@@ -46,7 +46,7 @@ find_package(Drogon CONFIG REQUIRED)
 # Discover sources only in the real source folders. Globbing the whole tree
 # watches generated files under out/ and causes spurious reconfigure loops.
 set(PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/main.cc")
-set(PROJECT_SOURCE_DIRS controllers db filters)
+set(PROJECT_SOURCE_DIRS controllers db filters utils)
 foreach(_source_dir IN LISTS PROJECT_SOURCE_DIRS)
   if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_source_dir}")
     file(GLOB_RECURSE _dir_sources CONFIGURE_DEPENDS
@@ -61,10 +61,11 @@ endforeach()
 unset(_dir_sources)
 unset(_source_dir)
 
-add_executable (DrogonController ${PROJECT_SOURCES} "minecraft/Downloader.cc" "utils/VersionCatalog.h")
+add_executable (DrogonController ${PROJECT_SOURCES} "minecraft/Downloader.cc")
 
+find_package(OpenSSL REQUIRED)
 target_include_directories(DrogonController PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(DrogonController PRIVATE Drogon::Drogon)
+target_link_libraries(DrogonController PRIVATE Drogon::Drogon OpenSSL::Crypto)
 
 find_program(DROGON_CTL_COMMAND drogon_ctl)
 if (DROGON_CTL_COMMAND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/views")

@@ -9,13 +9,54 @@
 #include <json/json.h>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace db
 {
+struct ServerRecord
+{
+    int id{0};
+    std::string uuid;
+    int ownerId{0};
+    std::string name;
+    std::string software;
+    std::string version;
+    int port{25565};
+    std::string maxRam{"2G"};
+    bool eulaAccepted{false};
+    std::string jarName{"server.jar"};
+    std::string status{"creating"};
+    std::string errorMessage;
+    std::string createdAt;
+};
+
 /**
- * @brief Initializes SQLite tables and seeds default admin & sample products if empty.
+ * @brief Initializes SQLite tables and applies lightweight additive migrations.
  */
 void initSchema();
+
+/**
+ * @brief Checks whether a Minecraft server port is already assigned in the servers table.
+ */
+bool isPortInUse(int port);
+
+/**
+ * @brief Inserts a new server record into the servers table.
+ */
+void insertServer(const ServerRecord &server);
+
+/**
+ * @brief Updates status (and optionally jar_name / error_message) for a server by UUID.
+ */
+void updateServerStatus(const std::string &uuid,
+                        const std::string &status,
+                        const std::string &jarName = "",
+                        const std::string &errorMessage = "");
+
+/**
+ * @brief Returns all server records ordered newest first.
+ */
+std::vector<ServerRecord> listServers();
 
 /**
  * @brief Returns the default Drogon SQLite database client.
