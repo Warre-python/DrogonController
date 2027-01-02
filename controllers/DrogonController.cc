@@ -561,4 +561,99 @@ void DrogonController::deleteServer(const drogon::HttpRequestPtr& req, std::func
 	}
 	callback(drogon::HttpResponse::newRedirectionResponse(
 		"/dashboard?success=" + drogon::utils::urlEncode("Server deleted")));
+
 }   
+
+namespace {
+drogon::HttpResponsePtr buildModrinthPageResponse(const drogon::HttpRequestPtr& req,
+                                                  const db::ServerRecord& server,
+                                                  const std::string& query,
+                                                  const std::string& successMessage = "",
+                                                  const std::string& errorMessage = "") {
+	drogon::HttpViewData data;
+	db::populateLayoutData(data, req, server.name + " - Modrinth");
+	data.insert("server", server);
+	data.insert("activeTab", std::string("modrinth"));
+	data.insert("modrinthQuery", query);
+	data.insert("modrinthSuccess", successMessage);
+
+	std::string err = errorMessage;
+	std::vector<db::ModrinthResult> results;
+	try {
+		utils::ServerFetcher fetcher;
+		const std::string index = query.empty() ? "downloads" : "relevance";
+		results = fetcher.searchModrinthMany(query, server.version, server.software, 12, index);
+	}
+	catch (const std::exception& e) {
+		LOG_ERROR << "Modrinth search failed: " << e.what();
+		if (err.empty()) {
+			err = std::string("Failed to load projects from Modrinth: ") + e.what();
+		}
+	}
+
+	data.insert("modrinthError", err);
+	data.insert("modrinthResults", results);
+	return drogon::HttpResponse::newHttpViewResponse("ModrinthPage", data);
+}
+} // namespace
+
+void DrogonController::modrinthPage(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+	auto server = db::getServerByUuid(uuid);
+	if (!server) {
+		callback(db::errorResponse(drogon::k404NotFound, "Server not found"));
+		return;
+	}
+	reconcileServerStatus(*server);
+	const std::string query = trim(req->getParameter("q"));
+	callback(buildModrinthPageResponse(req, *server, query));
+}
+
+void DrogonController::modrinthSearch(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+	auto server = db::getServerByUuid(uuid);
+	if (!server) {
+		callback(db::errorResponse(drogon::k404NotFound, "Server not found"));
+		return;
+	}
+	reconcileServerStatus(*server);
+	const std::string query = trim(req->getParameter("query"));
+	callback(buildModrinthPageResponse(req, *server, query));
+}
+
+void DrogonController::modrinthInstall(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid) {
+	auto server = db::getServerByUuid(uuid);
+	if (!server) {
+		callback(db::errorResponse(drogon::k404NotFound, "Server not found"));
+		return;
+	}
+	reconcileServerStatus(*server);
+	const std::string query = trim(req->getParameter("query"));
+	std::string jarId = trim(req->getParameter("jar_id"));
+	if (jarId.empty()) {
+		jarId = trim(req->getParameter("jarId"));
+	}
+	if (jarId.empty()) {
+		callback(buildModrinthPageResponse(req, *server, query, "", "Project ID cannot be empty."));
+		return;
+	}
+	std::filesystem::path targetDir = serverDirFor(uuid);
+	std::string folderLabel = "server root";
+	const std::string& sw = server->software;
+	if (sw == "paper" || sw == "purpur" || sw == "folia" || sw == "velocity" || sw == "waterfall") {
+		targetDir /= "plugins";
+		folderLabel = "plugins/";
+	} else if (sw == "fabric" || sw == "quilt" || sw == "forge" || sw == "neoforge") {
+		targetDir /= "mods";
+		folderLabel = "mods/";
+	}
+	try {
+		utils::ServerFetcher fetcher;
+		const auto installed = fetcher.installModrinthJar(jarId, server->version, server->software, targetDir);
+		const std::string msg = "Installed " + installed.name + " into " + folderLabel + ".";
+		callback(buildModrinthPageResponse(req, *server, query, msg));
+	}
+	catch (const std::exception& e) {
+		LOG_ERROR << "Failed to install Modrinth jar: " << e.what();
+		callback(buildModrinthPageResponse(req, *server, query, "",
+		                                   std::string("Failed to install jar: ") + e.what()));
+	}
+}

@@ -8,6 +8,9 @@
 #include <json/json.h>
 
 #include "utils/VersionCatalog.h"
+#include "db/Database.h"
+
+
 
 namespace utils {
 
@@ -83,6 +86,19 @@ public:
                      const std::string& version,
                      const std::filesystem::path& targetPath,
                      std::function<void(DownloadResult)> callback) const;
+
+	db::ModrinthResult searchModrinth(const std::string& query,
+	                                  const std::string& version = "",
+	                                  const std::string& loader = "") const;
+	std::vector<db::ModrinthResult> searchModrinthMany(const std::string& query,
+	                                                   const std::string& version = "",
+	                                                   const std::string& loader = "",
+	                                                   int limit = 12,
+	                                                   const std::string& index = "downloads") const;
+	db::ModrinthResult installModrinthJar(const std::string& projectId,
+	                                      const std::string& version = "",
+	                                      const std::string& loader = "",
+	                                      const std::filesystem::path& targetDir = {}) const;
 
     // Pure JSON parsing helpers (unit-testable without network access).
     static std::vector<std::string> parseVanillaVersions(const Json::Value& json, bool includeSnapshots = true);

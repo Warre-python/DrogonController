@@ -6,7 +6,8 @@ class DrogonController : public drogon::HttpController<DrogonController>
 {
 public:
     METHOD_LIST_BEGIN
-        ADD_METHOD_TO(DrogonController::homePage, "/", drogon::Get);
+
+    ADD_METHOD_TO(DrogonController::homePage, "/", drogon::Get);
     ADD_METHOD_TO(DrogonController::dashboard, "/dashboard", drogon::Get, "AuthFilter");
     ADD_METHOD_TO(DrogonController::createServerPage, "/dashboard/create_server", drogon::Get, "AuthFilter");
     ADD_METHOD_TO(DrogonController::createServerForm, "/dashboard/create_server", drogon::Post, "AuthFilter");
@@ -23,6 +24,10 @@ public:
     ADD_METHOD_TO(DrogonController::settingsPage, "/dashboard/server/{uuid}/settings", drogon::Get, "AuthFilter");
     ADD_METHOD_TO(DrogonController::updateSettings, "/dashboard/server/{uuid}/update_settings", drogon::Post, "AuthFilter");
     ADD_METHOD_TO(DrogonController::deleteServer, "/dashboard/server/{uuid}/delete", drogon::Post, "AuthFilter");
+
+    ADD_METHOD_TO(DrogonController::modrinthPage, "/dashboard/server/{uuid}/modrinth", drogon::Get, "AuthFilter");
+    ADD_METHOD_TO(DrogonController::modrinthSearch, "/dashboard/server/{uuid}/modrinth/search", drogon::Post, "AuthFilter");
+    ADD_METHOD_TO(DrogonController::modrinthInstall, "/dashboard/server/{uuid}/modrinth/install", drogon::Post, "AuthFilter");
 
     METHOD_LIST_END
 
@@ -43,5 +48,14 @@ public:
 	void settingsPage(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid);
 	void updateSettings(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid);
 	void deleteServer(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid);
+
+	void modrinthPage(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid);
+	void modrinthSearch(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid);
+	void modrinthInstall(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& callback, const std::string& uuid);
+
+
+
+
+
 
 };

@@ -1,0 +1,34 @@
+<%inc
+#include "db/Database.h"
+%>
+
+<%c++
+    auto server = @@.get<db::ServerRecord>("server");
+    const std::string escapedUuid = db::htmlEscape(server.uuid);
+    const std::string activeTab = @@.get<std::string>("activeTab");
+    const std::string baseUrl = "/dashboard/server/" + escapedUuid;
+    const std::string csrfToken = db::htmlEscape(@@.get<std::string>("csrfToken"));
+%>
+
+
+<section class="section-header">
+  <div>
+    <div class="server-title-row">
+      <h1>{% db::htmlEscape(server.name) %}</h1>
+      <span id="server-status-badge" class="status-badge status-{% db::htmlEscape(server.status) %}">{% db::htmlEscape(server.status) %}</span>
+    </div>
+    <p class="subtitle mono">{% escapedUuid %}</p>
+  </div>
+  <form method="post" class="server-actions">
+    <button type="submit" formaction="{% baseUrl %}/start" class="btn btn-primary">Start</button>
+    <button type="submit" formaction="{% baseUrl %}/restart" class="btn btn-warning">Restart</button>
+    <button type="submit" formaction="{% baseUrl %}/stop" class="btn btn-danger">Stop</button>
+  </form>
+</section>
+
+<nav class="server-tabs" aria-label="Server navigation">
+  <a href="/dashboard/server/{% escapedUuid %}" class="server-tab<%c++ if (activeTab == "overview") { %> active<%c++ } %>">Overview</a>
+  <a href="/dashboard/server/{% escapedUuid %}/console" class="server-tab<%c++ if (activeTab == "console") { %> active<%c++ } %>">Console</a>
+  <a href="/dashboard/server/{% escapedUuid %}/settings" class="server-tab<%c++ if (activeTab == "settings") { %> active<%c++ } %>">Settings</a>
+  <a href="/dashboard/server/{% escapedUuid %}/modrinth" class="server-tab<%c++ if (activeTab == "modrinth") { %> active<%c++ } %>">Modrinth</a>
+</nav>

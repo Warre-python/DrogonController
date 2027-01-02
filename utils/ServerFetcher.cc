@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <unordered_set>
 
 #include <drogon/HttpClient.h>
@@ -16,6 +17,7 @@
 #include <drogon/HttpResponse.h>
 #include <drogon/drogon.h>
 #include <openssl/evp.h>
+#include <trantor/net/EventLoopThread.h>
 
 namespace fs = std::filesystem;
 
@@ -68,6 +70,86 @@ std::string resolveRedirectUrl(const ParsedUrl& current, const std::string& loca
     return current.origin + baseDir + location;
 }
 
+std::string urlEncode(const std::string& value) {
+    std::ostringstream escaped;
+    escaped << std::hex << std::uppercase << std::setfill('0');
+    for (unsigned char c : value) {
+        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+            escaped << static_cast<char>(c);
+        } else {
+            escaped << '%' << std::setw(2) << static_cast<int>(c);
+        }
+    }
+    return escaped.str();
+}
+
+struct SyncHttpResponse {
+    bool ok{false};
+    int statusCode{0};
+    std::string body;
+    std::string error;
+};
+
+SyncHttpResponse httpGetSync(
+    const std::string& url,
+    const FetcherConfig& config,
+    double timeoutSeconds,
+    int redirectsLeft) {
+
+    ParsedUrl parsed = splitUrl(url);
+    if (!parsed.valid) {
+        return {false, 0, {}, "Invalid URL: " + url};
+    }
+
+    // Run on a dedicated loop thread so synchronous callers on Drogon's IO loop won't deadlock.
+    trantor::EventLoopThread loopThread;
+    loopThread.run();
+    auto client = drogon::HttpClient::newHttpClient(parsed.origin, loopThread.getLoop());
+    auto req = drogon::HttpRequest::newHttpRequest();
+    req->setMethod(drogon::Get);
+    req->setPathEncode(false);
+    req->setPath(parsed.target);
+    req->addHeader("User-Agent", config.userAgent);
+
+    auto [result, resp] = client->sendRequest(req, timeoutSeconds);
+    if (result != drogon::ReqResult::Ok || !resp) {
+        return {false, 0, {},
+                "HTTP request failed for " + url + ": " + std::string(drogon::to_string_view(result))};
+    }
+
+    int code = static_cast<int>(resp->getStatusCode());
+    if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
+        redirectsLeft > 0) {
+        const std::string loc = resp->getHeader("location");
+        const std::string nextUrl = resolveRedirectUrl(parsed, loc);
+        if (!nextUrl.empty()) {
+            return httpGetSync(nextUrl, config, timeoutSeconds, redirectsLeft - 1);
+        }
+    }
+
+    if (code < 200 || code >= 300) {
+        return {false, code, {}, "HTTP " + std::to_string(code) + " from " + url};
+    }
+
+    return {true, code, std::string(resp->getBody()), {}};
+}
+
+Json::Value httpGetJsonSync(const std::string& url, const FetcherConfig& config) {
+    SyncHttpResponse resp = httpGetSync(url, config, config.requestTimeoutSeconds, config.maxRedirects);
+    if (!resp.ok) {
+        throw std::runtime_error(resp.error);
+    }
+
+    Json::CharReaderBuilder readerBuilder;
+    std::string parseErrors;
+    Json::Value root;
+    std::unique_ptr<Json::CharReader> reader(readerBuilder.newCharReader());
+    if (!reader->parse(resp.body.data(), resp.body.data() + resp.body.size(), &root, &parseErrors)) {
+        throw std::runtime_error("Failed to parse JSON from " + url + ": " + parseErrors);
+    }
+    return root;
+}
+
 void httpGetWithRedirects(
     const std::string& url,
     const FetcherConfig& config,
@@ -84,6 +166,7 @@ void httpGetWithRedirects(
     auto client = drogon::HttpClient::newHttpClient(parsed.origin);
     auto req = drogon::HttpRequest::newHttpRequest();
     req->setMethod(drogon::Get);
+    req->setPathEncode(false);
     req->setPath(parsed.target);
     req->addHeader("User-Agent", config.userAgent);
 
@@ -822,6 +905,251 @@ void ServerFetcher::resolveJar(const std::string& softwareRaw,
     res.error = "Unsupported software: " + softwareRaw;
     callback(std::move(res));
 }
+
+
+
+std::string toCompactJson(const Json::Value& value) {
+    Json::StreamWriterBuilder builder;
+    builder["indentation"] = "";
+    return Json::writeString(builder, value);
+}
+
+std::string buildModrinthSearchUrl(const std::string& query,
+                                   const std::string& version,
+                                   const std::string& loader,
+                                   int limit,
+                                   const std::string& index) {
+    const int safeLimit = (std::max)(1, (std::min)(limit, 100));
+    std::string url = "https://api.modrinth.com/v2/search?limit=" + std::to_string(safeLimit);
+    if (!query.empty()) {
+        url += "&query=" + urlEncode(query);
+    }
+    if (!index.empty()) {
+        url += "&index=" + urlEncode(index);
+    }
+
+    Json::Value facets(Json::arrayValue);
+    if (!version.empty()) {
+        Json::Value verFacet(Json::arrayValue);
+        verFacet.append("versions:" + version);
+        facets.append(verFacet);
+    }
+    const std::string loaderLower = toLower(loader);
+    if (!loaderLower.empty() && loaderLower != "vanilla") {
+        Json::Value loaderFacet(Json::arrayValue);
+        loaderFacet.append("categories:" + loaderLower);
+        facets.append(loaderFacet);
+    }
+    if (!facets.empty()) {
+        url += "&facets=" + urlEncode(toCompactJson(facets));
+    }
+    return url;
+}
+
+std::string buildModrinthVersionsUrl(const std::string& projectId,
+                                     const std::string& version,
+                                     const std::string& loader) {
+    std::string url = "https://api.modrinth.com/v2/project/" + urlEncode(projectId) + "/version";
+    std::vector<std::string> params;
+
+    if (!version.empty()) {
+        Json::Value gameVersions(Json::arrayValue);
+        gameVersions.append(version);
+        params.push_back("game_versions=" + urlEncode(toCompactJson(gameVersions)));
+    }
+    const std::string loaderLower = toLower(loader);
+    if (!loaderLower.empty() && loaderLower != "vanilla") {
+        Json::Value loaders(Json::arrayValue);
+        loaders.append(loaderLower);
+        params.push_back("loaders=" + urlEncode(toCompactJson(loaders)));
+    }
+
+    if (!params.empty()) {
+        url += "?";
+        for (size_t i = 0; i < params.size(); ++i) {
+            if (i > 0) url += "&";
+            url += params[i];
+        }
+    }
+    return url;
+}
+
+std::vector<db::ModrinthResult> ServerFetcher::searchModrinthMany(const std::string& query,
+                                                                  const std::string& version,
+                                                                  const std::string& loader,
+                                                                  int limit,
+                                                                  const std::string& index) const {
+    std::vector<db::ModrinthResult> results;
+    const std::string url = buildModrinthSearchUrl(query, version, loader, limit, index);
+    const Json::Value json = httpGetJsonSync(url, config_);
+    const Json::Value& hits = json["hits"];
+    if (!hits.isArray()) {
+        return results;
+    }
+
+    const std::string loaderLower = toLower(loader);
+    for (const auto& hit : hits) {
+        if (!hit.isObject()) continue;
+        db::ModrinthResult item;
+        item.name = hit["title"].asString();
+        item.id = hit["project_id"].asString();
+        item.description = hit["description"].asString();
+        item.iconUrl = hit["icon_url"].asString();
+        item.author = hit["author"].asString();
+        item.downloads = hit["downloads"].asInt64();
+        item.version = version;
+        item.loader = loaderLower;
+
+        const std::string slug = hit["slug"].asString();
+        const std::string projectType = hit.get("project_type", "mod").asString();
+        item.url = "https://modrinth.com/" + projectType + "/" + (slug.empty() ? item.id : slug);
+        results.push_back(std::move(item));
+    }
+    return results;
+}
+
+db::ModrinthResult ServerFetcher::searchModrinth(const std::string& query,
+                                                 const std::string& version,
+                                                 const std::string& loader) const {
+    if (query.empty()) {
+        return {};
+    }
+    auto results = searchModrinthMany(query, version, loader, 1, "relevance");
+    if (results.empty()) {
+        return {};
+    }
+    return std::move(results[0]);
+}
+
+db::ModrinthResult ServerFetcher::installModrinthJar(const std::string& projectId,
+                                                     const std::string& version,
+                                                     const std::string& loader,
+                                                     const fs::path& targetDir) const {
+    if (projectId.empty()) {
+        throw std::invalid_argument("Modrinth projectId cannot be empty");
+    }
+
+    const std::string versionsUrl = buildModrinthVersionsUrl(projectId, version, loader);
+    const Json::Value versions = httpGetJsonSync(versionsUrl, config_);
+    if (!versions.isArray() || versions.empty()) {
+        std::string msg = "No versions found for Modrinth project: " + projectId;
+        if (!version.empty()) msg += " (mc=" + version + ")";
+        if (!loader.empty()) msg += " (loader=" + loader + ")";
+        throw std::runtime_error(msg);
+    }
+
+    const Json::Value& latestVersion = versions[0];
+    const Json::Value& files = latestVersion["files"];
+    if (!files.isArray() || files.empty()) {
+        throw std::runtime_error("No files found for Modrinth project: " + projectId);
+    }
+
+    const Json::Value* chosenFile = &files[0];
+    for (const auto& f : files) {
+        if (f.isObject() && f.get("primary", false).asBool()) {
+            chosenFile = &f;
+            break;
+        }
+    }
+
+    const std::string downloadUrl = (*chosenFile)["url"].asString();
+    const std::string filename = safeFilename((*chosenFile)["filename"].asString());
+    if (downloadUrl.empty() || filename.empty()) {
+        throw std::runtime_error("Missing download URL or filename for Modrinth project: " + projectId);
+    }
+
+    const std::string resolvedLoader = [&]() {
+        const std::string lower = toLower(loader);
+        if (!lower.empty()) return lower;
+        const Json::Value& loaders = latestVersion["loaders"];
+        if (loaders.isArray() && !loaders.empty() && loaders[0].isString()) {
+            return toLower(loaders[0].asString());
+        }
+        return std::string();
+    }();
+    const std::string resolvedVersion = version.empty()
+                                            ? latestVersion["version_number"].asString()
+                                            : version;
+
+    const std::string expectedSha1 = (*chosenFile)["hashes"]["sha1"].asString();
+    const fs::path cachePath = config_.cacheDir / "modrinth" / safeFilename(projectId) / filename;
+
+    std::error_code ec;
+    bool useCache = fs::exists(cachePath, ec) && fs::is_regular_file(cachePath, ec) && fs::file_size(cachePath, ec) > 0;
+    if (useCache && !expectedSha1.empty()) {
+        std::string actualSha1;
+        if (!verifyFileHash(cachePath, expectedSha1, "sha1", actualSha1)) {
+            fs::remove(cachePath, ec);
+            useCache = false;
+        }
+    }
+
+    if (!useCache) {
+        const SyncHttpResponse dlResp =
+            httpGetSync(downloadUrl, config_, config_.downloadTimeoutSeconds, config_.maxRedirects);
+        if (!dlResp.ok) {
+            throw std::runtime_error(dlResp.error);
+        }
+
+        fs::create_directories(cachePath.parent_path(), ec);
+        if (ec) {
+            throw std::runtime_error("Failed to create Modrinth cache directory: " + ec.message());
+        }
+
+        fs::path partPath = cachePath;
+        partPath += ".part";
+        {
+            std::ofstream out(partPath, std::ios::binary | std::ios::trunc);
+            if (!out.is_open()) {
+                throw std::runtime_error("Failed to open temp file for writing: " + partPath.string());
+            }
+            out.write(dlResp.body.data(), static_cast<std::streamsize>(dlResp.body.size()));
+            if (!out.good()) {
+                out.close();
+                fs::remove(partPath, ec);
+                throw std::runtime_error("Failed to write Modrinth JAR to disk: " + partPath.string());
+            }
+        }
+
+        if (!expectedSha1.empty()) {
+            std::string actualSha1;
+            if (!verifyFileHash(partPath, expectedSha1, "sha1", actualSha1)) {
+                fs::remove(partPath, ec);
+                throw std::runtime_error("SHA-1 checksum mismatch for " + filename +
+                                         " (expected " + expectedSha1 + ", got " + actualSha1 + ")");
+            }
+        }
+
+        fs::rename(partPath, cachePath, ec);
+        if (ec) {
+            fs::remove(partPath, ec);
+            throw std::runtime_error("Failed to finalize Modrinth JAR: " + ec.message());
+        }
+    }
+
+    fs::path finalPath = cachePath;
+    if (!targetDir.empty()) {
+        fs::create_directories(targetDir, ec);
+        if (ec) {
+            throw std::runtime_error("Failed to create target directory: " + ec.message());
+        }
+        finalPath = targetDir / filename;
+        fs::copy_file(cachePath, finalPath, fs::copy_options::overwrite_existing, ec);
+        if (ec) {
+            throw std::runtime_error("Failed to copy Modrinth JAR to target directory: " + ec.message());
+        }
+    }
+
+    db::ModrinthResult result;
+    result.id = projectId;
+    result.name = filename;
+    result.url = downloadUrl;
+    result.description = finalPath.string();
+    result.version = resolvedVersion;
+    result.loader = resolvedLoader;
+    return result;
+}
+
 
 // ---------- JAR downloading with cache & verification ----------
 

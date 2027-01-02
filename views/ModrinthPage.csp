@@ -1,0 +1,147 @@
+<%inc
+#include <cstdint>
+#include <iomanip>
+#include <sstream>
+#include <vector>
+#include "db/Database.h"
+%>
+
+<%view Header %>
+
+<%c++
+    auto server = @@.get<db::ServerRecord>("server");
+    const std::string escapedUuid = db::htmlEscape(server.uuid);
+    const std::string baseUrl = "/dashboard/server/" + escapedUuid;
+    const std::string csrfToken = db::htmlEscape(@@.get<std::string>("csrfToken"));
+    const std::string modrinthQuery = @@.get<std::string>("modrinthQuery");
+    const std::string modrinthSuccess = @@.get<std::string>("modrinthSuccess");
+    const std::string modrinthError = @@.get<std::string>("modrinthError");
+    auto modrinthResults = @@.get<std::vector<db::ModrinthResult>>("modrinthResults");
+
+    auto formatDownloads = [](std::int64_t count) -> std::string {
+        std::ostringstream oss;
+        oss << std::fixed << std::setprecision(1);
+        if (count >= 1000000) {
+            oss << (static_cast<double>(count) / 1000000.0) << "M";
+        } else if (count >= 1000) {
+            oss << (static_cast<double>(count) / 1000.0) << "K";
+        } else {
+            return std::to_string(count);
+        }
+        return oss.str();
+    };
+%>
+
+<%view ServerHeader %>
+
+<section class="card modrinth-shell">
+    <div class="section-header">
+        <div>
+            <h1>Modrinth</h1>
+            <p class="subtitle">
+                Browse and install compatible addons for
+                <strong>{% db::htmlEscape(server.software) %}</strong>
+                <strong>{% db::htmlEscape(server.version) %}</strong>
+            </p>
+        </div>
+        <div class="modrinth-filter-pills">
+            <span class="status-badge status-running">{% db::htmlEscape(server.software) %}</span>
+            <span class="status-badge status-creating">{% db::htmlEscape(server.version) %}</span>
+        </div>
+    </div>
+
+    <form method="post" action="{% baseUrl %}/modrinth/search" class="modrinth-search-bar">
+        <input type="hidden" name="csrf_token" value="{% csrfToken %}" />
+        <input
+            type="text"
+            name="query"
+            value="{% db::htmlEscape(modrinthQuery) %}"
+            placeholder="Search mods, plugins, performance packs..."
+            autocomplete="off"
+        />
+        <button type="submit" class="btn btn-primary">Search</button>
+        <%c++ if (!modrinthQuery.empty()) { %>
+            <a href="{% baseUrl %}/modrinth" class="btn btn-ghost">Popular</a>
+        <%c++ } %>
+    </form>
+
+    <%c++ if (!modrinthSuccess.empty()) { %>
+        <div class="alert alert-success">{% db::htmlEscape(modrinthSuccess) %}</div>
+    <%c++ } %>
+
+    <%c++ if (!modrinthError.empty()) { %>
+        <div class="alert alert-error">{% db::htmlEscape(modrinthError) %}</div>
+    <%c++ } %>
+
+    <div class="modrinth-section-title">
+        <%c++ if (modrinthQuery.empty()) { %>
+            <h2>Popular projects</h2>
+        <%c++ } else { %>
+            <h2>Results for &ldquo;{% db::htmlEscape(modrinthQuery) %}&rdquo;</h2>
+        <%c++ } %>
+        <span class="hint">{% modrinthResults.size() %} shown</span>
+    </div>
+
+    <%c++ if (!modrinthResults.empty()) { %>
+        <div class="modrinth-grid">
+            <%c++ for (const auto& result : modrinthResults) { %>
+                <article class="modrinth-card">
+                    <div class="modrinth-card-top">
+                        <%c++ if (!result.iconUrl.empty()) { %>
+                            <img
+                                class="modrinth-icon"
+                                src="{% db::htmlEscape(result.iconUrl) %}"
+                                alt="{% db::htmlEscape(result.name) %} icon"
+                                loading="lazy"
+                            />
+                        <%c++ } else { %>
+                            <div class="modrinth-icon modrinth-icon-placeholder">M</div>
+                        <%c++ } %>
+                        <div class="modrinth-meta">
+                            <a
+                                class="modrinth-title"
+                                href="{% db::htmlEscape(result.url) %}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >{% db::htmlEscape(result.name) %}</a>
+                            <div class="modrinth-submeta">
+                                <%c++ if (!result.author.empty()) { %>
+                                    <span>by {% db::htmlEscape(result.author) %}</span>
+                                <%c++ } %>
+                                <%c++ if (result.downloads > 0) { %>
+                                    <span>&middot; {% formatDownloads(result.downloads) %} downloads</span>
+                                <%c++ } %>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="modrinth-description">{% db::htmlEscape(result.description) %}</p>
+
+                    <div class="modrinth-card-actions">
+                        <form method="post" action="{% baseUrl %}/modrinth/install">
+                            <input type="hidden" name="csrf_token" value="{% csrfToken %}" />
+                            <input type="hidden" name="jar_id" value="{% db::htmlEscape(result.id) %}" />
+                            <input type="hidden" name="query" value="{% db::htmlEscape(modrinthQuery) %}" />
+                            <button type="submit" class="btn btn-primary btn-sm">Install</button>
+                        </form>
+                        <a
+                            href="{% db::htmlEscape(result.url) %}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="btn btn-ghost btn-sm"
+                        >View on Modrinth</a>
+                    </div>
+                </article>
+            <%c++ } %>
+        </div>
+    <%c++ } else if (modrinthError.empty()) { %>
+        <div class="empty-state">
+            <p class="hint">No matching projects found for this server version and loader.</p>
+            <%c++ if (!modrinthQuery.empty()) { %>
+                <a href="{% baseUrl %}/modrinth" class="btn btn-ghost btn-sm">Browse popular projects</a>
+            <%c++ } %>
+        </div>
+    <%c++ } %>
+</section>
+
+<%view Footer %>

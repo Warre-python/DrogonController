@@ -5,6 +5,7 @@
 #include <drogon/HttpResponse.h>
 #include <drogon/HttpViewData.h>
 #include <drogon/orm/DbClient.h>
+#include <cstdint>
 #include <iomanip>
 #include <json/json.h>
 #include <sstream>
@@ -28,6 +29,19 @@ struct ServerRecord
     std::string status{"creating"};
     std::string errorMessage;
     std::string createdAt;
+};
+
+struct ModrinthResult
+{
+	std::string name;
+	std::string id;
+	std::string url;
+	std::string description;
+	std::string version;
+	std::string loader;
+	std::string iconUrl;
+	std::string author;
+	std::int64_t downloads{0};
 };
 
 /**
